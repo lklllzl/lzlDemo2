@@ -14,7 +14,7 @@ class User(Base, CreateAtMixin, UpdateAtMixin):
         primary_key=True,
         autoincrement=True,
     )
-    username: Mapped[str] = mapped_column(String(80))
+    username: Mapped[str] = mapped_column(String(80), index=True)
     email: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(String(255))
     display_name: Mapped[str | None] = mapped_column(String(100), nullable=True)

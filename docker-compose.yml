@@ -1,0 +1,106 @@
+# 本地依赖服务编排：PostgreSQL + Milvus（standalone，含 etcd 与 MinIO）
+#
+# 用法：
+#   docker compose up -d          # 启动
+#   docker compose ps             # 查看状态
+#   docker compose down           # 停止（数据保留在 volume 中）
+#   docker compose down -v        # 停止并删除数据卷
+#
+# 变量优先从项目根目录的 .env 读取（compose 会自动加载）：
+#   DB_NAME / DB_USER / DB_PASSWORD / DB_PORT / MILVUS_PORT
+# 使用本编排时，.env 中的 DB_HOST 与 MILVUS_HOST 应填 127.0.0.1（容器端口映射到本机）。
+
+name: insurance-agent
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: insurance-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME:-insurance}
+      POSTGRES_USER: ${DB_USER:-insurance}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-insurance}
+      TZ: Asia/Shanghai
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-insurance} -d ${DB_NAME:-insurance}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Milvus 的元数据存储
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.5
+    container_name: insurance-etcd
+    environment:
+      ETCD_AUTO_COMPACTION_MODE: revision
+      ETCD_AUTO_COMPACTION_RETENTION: "1000"
+      ETCD_QUOTA_BACKEND_BYTES: "4294967296"
+      ETCD_SNAPSHOT_COUNT: "50000"
+    command: etcd -advertise-client-urls=http://etcd:2379 -listen-client-urls http://0.0.0.0:2379 --data-dir /etcd
+    volumes:
+      - etcd:/etcd
+    healthcheck:
+      test: ["CMD", "etcdctl", "endpoint", "health"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+    restart: unless-stopped
+
+  # Milvus 的对象存储
+  minio:
+    image: minio/minio:RELEASE.2023-03-20T20-16-18Z
+    container_name: insurance-minio
+    environment:
+      MINIO_ACCESS_KEY: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+    command: minio server /minio_data
+    volumes:
+      - minio:/minio_data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+    restart: unless-stopped
+
+  # 向量数据库。镜像版本需与 pyproject 中的 pymilvus 大版本匹配，
+  # 如需更换请在 .env 里设置 MILVUS_IMAGE=<镜像:标签>
+  milvus:
+    image: ${MILVUS_IMAGE:-milvusdb/milvus:v2.6.0}
+    container_name: insurance-milvus
+    command: ["milvus", "run", "standalone"]
+    security_opt:
+      - seccomp:unconfined
+    environment:
+      ETCD_ENDPOINTS: etcd:2379
+      MINIO_ADDRESS: minio:9000
+      MINIO_ACCESS_KEY_ID: ${MINIO_ACCESS_KEY:-minioadmin}
+      MINIO_SECRET_ACCESS_KEY: ${MINIO_SECRET_KEY:-minioadmin}
+      MINIO_BUCKET_NAME: milvus-bucket
+      COMMON_STORAGETYPE: minio
+    volumes:
+      - milvus:/var/lib/milvus
+    ports:
+      - "${MILVUS_PORT:-19530}:19530"
+      - "9091:9091"
+    depends_on:
+      - etcd
+      - minio
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9091/healthz"]
+      interval: 30s
+      start_period: 90s
+      timeout: 20s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  etcd:
+  minio:
+  milvus:

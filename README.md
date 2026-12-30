@@ -26,11 +26,17 @@ agent-service/
 │   ├── modules/           # auth / product / chat / chat_thread / insurance_plan 分层服务
 │   │   └── auth/manage.py # 命令行：重置登录密码
 │   └── rag/               # RAG 管线：MinerU 解析 → LLM 规整 → 父/子块切分 → Milvus + PostgreSQL
+├── alembic/
+│   ├── env.py             # 迁移环境（从 .env 读连接信息，target_metadata = Base.metadata）
+│   └── versions/          # 迁移脚本
 ├── data/raw/
 │   ├── kb/                # 保险条款 PDF（知识库的数据源）
 │   └── rate_tables/       # 费率表 PDF（资料留存）
 ├── notebooks/             # 学习与验证笔记（Day03 ~ Day10，含 RAG、Milvus、LangGraph）
 ├── build_knowledge_base.py# 批量构建知识库脚本
+├── seed.py                # 写入示例产品与演示账号
+├── docker-compose.yml     # 本地 PostgreSQL + Milvus 编排
+├── alembic.ini            # Alembic 配置（连接串不写在这里）
 ├── .env.example           # 环境变量模板
 └── pyproject.toml / uv.lock
 ```
@@ -62,15 +68,29 @@ agent-service/
    uv sync
    ```
 
-4. **准备外部服务**：PostgreSQL 建库（默认库名 `insurance`），Milvus 启动并监听 `MILVUS_PORT`。表结构准备见下一节。
+4. **启动依赖服务**（已装 Docker 的话最快；没有 Docker 可自行准备 PostgreSQL 与 Milvus）：
 
-5. **构建知识库**（需要 `products` 表已有产品数据）：
+   ```powershell
+   docker compose up -d
+   docker compose ps          # 等 postgres 与 milvus 变为 healthy
+   ```
+
+   使用本编排时，`.env` 里的 `DB_HOST`、`MILVUS_HOST` 要填 `127.0.0.1`。
+
+5. **建表并写入示例数据**：
+
+   ```powershell
+   uv run alembic upgrade head
+   uv run python seed.py --username admin --password Admin123
+   ```
+
+6. **构建知识库**（依赖上一步写入的产品数据）：
 
    ```powershell
    uv run python build_knowledge_base.py
    ```
 
-6. **启动服务**：
+7. **启动服务**：
 
    ```powershell
    uv run python -m app.main
@@ -80,12 +100,26 @@ agent-service/
    健康检查：`GET http://127.0.0.1:8001/health` → `{"status":"ok"}`；
    接口文档：`http://127.0.0.1:8001/docs`。
 
+## 数据库结构管理（Alembic）
+
+表结构由 Alembic 迁移维护，连接信息从 `.env` 读取（不在 `alembic.ini` 里写账号密码），因此**迁移只需要 PostgreSQL，不需要启动 Milvus**。
+
+```powershell
+uv run alembic upgrade head              # 建表 / 升级到最新版本
+uv run alembic current                   # 查看当前数据库版本
+uv run alembic revision --autogenerate -m "add_xxx"   # 改完模型后生成增量迁移
+uv run alembic downgrade -1              # 回退一个版本
+uv run alembic upgrade head --sql        # 离线模式：只输出 SQL，不连库（便于评审与手工执行）
+```
+
+当前包含 6 张业务表：`products`、`users`、`chat_threads`、`insurance_plans`、`insurance_plan_items`、`parent_chunks`。LangGraph 的 checkpoint 相关表由 `AsyncPostgresSaver.setup()` 在服务启动时自动创建，迁移脚本不会触碰它们（`alembic/env.py` 中已按表名过滤）。
+
 ## 数据准备（重要）
 
+- **示例数据**：`seed.py` 会写入 3 个示例产品（条款文件名与 `data/raw/kb` 下真实 PDF 对应），按 `clause_name` 幂等，重复执行只会跳过。加 `--username/--password` 可同时创建一个演示登录账号。
 - **知识库数据源**：`data/raw/kb/*.pdf`。`products.clause_name` 必须与文件名**完全一致**（含扩展名），否则解析会找不到文件。
 - **解析不落盘**：MinerU 在入库时实时解析 PDF，中间 Markdown 不保存到磁盘，所以仓库里没有 `data/processed` 之类的目录是正常的。
-- **建表脚本未随仓库提供**：`products`、`users`、`chat_threads`、`insurance_plans`、`insurance_plan_items`、`parent_chunks` 需自行按 `app/**/models.py` 的定义创建；LangGraph 的 checkpoint 相关表由 `AsyncPostgresSaver.setup()` 在服务启动时自动创建。
-- **登录账号**：`users` 中需自行插入账号（密码以 Argon2 摘要存储）。已有账号可用命令行重置密码：
+- **已有账号改密码**：
 
   ```powershell
   uv run python -m app.modules.auth.manage reset-password <用户名> <新密码>
@@ -114,14 +148,17 @@ agent-service/
 | 目的 | 命令 |
 |---|---|
 | 安装/同步依赖 | `uv sync` |
+| 启动依赖服务 | `docker compose up -d` |
+| 建表/升级表结构 | `uv run alembic upgrade head` |
+| 写入示例数据 | `uv run python seed.py --username admin --password Admin123` |
 | 启动服务 | `uv run python -m app.main` |
 | 构建知识库 | `uv run python build_knowledge_base.py` |
 | 重置登录密码 | `uv run python -m app.modules.auth.manage reset-password <用户名> <新密码>` |
-| 代码检查 | `uv run ruff check .` |
 
 ## 说明与限制
 
-- 未提供建表与数据初始化脚本，首次部署需手工准备数据库结构与产品数据。
 - `data/raw/rate_tables` 中的费率表目前仅作资料留存，代码只解析 `data/raw/kb` 下的条款 PDF。
 - Windows 下 asyncpg 需要 Selector 事件循环，服务入口与构建脚本已分别处理，请从这两个入口启动而不要自行改造事件循环。
 - `.env`、`.venv/`、IDE 与缓存目录未纳入版本管理，克隆后需要按上文重新生成。
+- `app/rag/__init__.py` 在模块导入时就会连接 Milvus 并初始化 Ollama 向量模型，因此**首次启动服务前必须先让 Milvus 可用**；`alembic/env.py` 已单独按文件路径加载该模型，故执行迁移不受 Milvus 影响。
+- `docker-compose.yml` 中 Milvus 镜像默认 `v2.6.0`，请与 `pyproject.toml` 里的 `pymilvus` 版本匹配，必要时通过 `.env` 的 `MILVUS_IMAGE` 覆盖。

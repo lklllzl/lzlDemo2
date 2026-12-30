@@ -19,7 +19,7 @@ class InsurancePlan(Base, CreateAtMixin, UpdateAtMixin):
         primary_key=True,
         default=uuid4,
     )
-    user_id: Mapped[int] = mapped_column(BigInteger)
+    user_id: Mapped[int] = mapped_column(BigInteger, index=True)
     plan_name: Mapped[str] = mapped_column(String(200))
     summary: Mapped[str | None] = mapped_column(Text)
     insured_profile: Mapped[dict] = mapped_column(
@@ -54,6 +54,7 @@ class InsurancePlanItem(Base, CreateAtMixin, UpdateAtMixin):
     plan_id: Mapped[UUID] = mapped_column(
         PG_UUID(as_uuid=True),
         ForeignKey("insurance_plans.id", ondelete="CASCADE"),
+        index=True,
     )
     product_id: Mapped[int] = mapped_column(BigInteger)
     priority: Mapped[int] = mapped_column(Integer, default=1, server_default="1")

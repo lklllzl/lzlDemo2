@@ -16,7 +16,7 @@ class ParentChunk(Base, CreateAtMixin):
         PG_UUID(as_uuid=True),
         primary_key=True,
     )
-    product_id: Mapped[int] = mapped_column(BigInteger)
+    product_id: Mapped[int] = mapped_column(BigInteger, index=True)
     clause_name: Mapped[str] = mapped_column(String(300))
     section_path: Mapped[list[str]] = mapped_column(
         ARRAY(Text),
