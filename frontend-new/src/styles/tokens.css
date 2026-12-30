@@ -1,0 +1,49 @@
+:root {
+  /* 松墨编辑风：月白纸面 × 松烟墨绿 × 少量嫩芽黄 */
+  --paper: #f3f1e8;
+  --paper-raised: #fbfaf5;
+  --paper-deep: #e8e4d8;
+  --paper-cool: #e9ede5;
+  --ink: #13211c;
+  --ink-soft: #384a43;
+  --muted: #5c6a64;
+  --muted-light: #8b9790;
+  --pine: #103c31;
+  --pine-deep: #08251f;
+  --pine-soft: #d5e2d8;
+  --pine-mist: #e3ebe1;
+  --lime: #d9f063;
+  --lime-strong: #c6e34b;
+  --line: rgba(19, 33, 28, 0.12);
+  --line-strong: rgba(19, 33, 28, 0.22);
+  --line-light: rgba(244, 242, 235, 0.18);
+  --danger: #a9412c;
+  --danger-soft: #f6e4dc;
+  --success: #2c6b4f;
+  --white: #fffdf7;
+
+  --font-sans: 'Noto Sans SC Variable', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-serif: 'Noto Serif SC Variable', 'Noto Serif SC', 'Songti SC', 'SimSun', serif;
+
+  --radius-xs: 8px;
+  --radius-sm: 12px;
+  --radius-md: 18px;
+  --radius-lg: 28px;
+  --radius-xl: 40px;
+
+  --container: 1240px;
+  --gutter: clamp(20px, 4vw, 48px);
+  --header-height: 76px;
+
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --shadow-soft: 0 28px 70px -40px rgba(8, 37, 31, 0.5);
+  --shadow-card: 0 18px 45px -34px rgba(8, 37, 31, 0.4);
+  --focus-dark: 0 0 0 3px rgba(16, 60, 49, 0.32);
+  --focus-light: 0 0 0 3px rgba(217, 240, 99, 0.55);
+
+  --z-header: 60;
+  --z-sidebar: 70;
+  --z-dialog: 100;
+  --z-toast: 120;
+}

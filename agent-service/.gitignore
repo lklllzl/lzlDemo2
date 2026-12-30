@@ -45,6 +45,9 @@ outputs/
 tmp/
 temp/
 
+# ===== 学习笔记（不纳入仓库） =====
+notebooks/
+
 # ===== 本地数据产物（原始 PDF 保留，解析/清洗产物不入库） =====
 data/processed/
 data/parsed/
